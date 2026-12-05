@@ -194,18 +194,3 @@ Invalid channel numbers, non-ADC1 signal pins and GPIO or ADC driver errors trig
 - `esp_rom_sys.h`
 - `esp_err.h`
 
-## Current Limitations
-
-- Only one MUX instance is supported.
-- ADC1 only.
-- Fixed 12-bit ADC resolution.
-- No ADC calibration or filtering.
-- No deinitialization API.
-- Not safe for concurrent access without external synchronization.
-- Scan scheduling is handled by the application.
-
-## Status
-
-- Firmware implementation: Complete.
-- Hardware testing: Pending.
-- Scan frequency measurement: Pending.
