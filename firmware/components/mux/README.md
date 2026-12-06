@@ -4,7 +4,7 @@
 
 The MUX component handles 16 analog inputs using a single ESP32 ADC pin.
 
-It takes care of channel selection, ADC configuration, settling delay and storing channel readings. Other components can access these readings through the MUX API without dealing directly with GPIO or ADC drivers.
+It manages channel selection, settling delay and storage of channel readings. ADC configuration and acquisition are handled by the shared `adc` component.
 
 ## Hardware Interface
 
@@ -14,22 +14,10 @@ It takes care of channel selection, ADC configuration, settling delay and storin
 | S1 | Select bit 1 |
 | S2 | Select bit 2 |
 | S3 | Select bit 3 (MSB) |
-| SIG | Analog signal connected to ESP32 ADC1 |
+| SIG | Analog signal connected to an ADC1 GPIO |
 | EN | Active-low enable pin (optional) |
 
 All GPIO pins are configurable during initialization.
-
-## ADC Configuration
-
-| Parameter | Value |
-|---|---|
-| ADC unit | ADC1 |
-| Mode | Oneshot |
-| Resolution | 12-bit |
-| Attenuation | 12 dB |
-| Raw value range | 0–4095 |
-| Channels | 16 |
-| Settling delay | Configurable |
 
 ## How It Works
 
@@ -37,10 +25,10 @@ To read a channel, the component:
 
 1. Sets S0–S3 according to the channel number.
 2. Waits for the analog signal to settle.
-3. Reads the ADC.
+3. Reads the signal using `adc_read()`.
 4. Returns the raw ADC value.
 
-The component also maintains a private array of 16 values, which is updated whenever `mux_scan()` is called.
+The component maintains a private array of 16 values, which is updated whenever `mux_scan()` is called.
 
 ## API Reference
 
@@ -57,16 +45,16 @@ void mux_init(int s0, int s1, int s2, int s3,
               int sig, int en, uint32_t settling_us);
 ```
 
-Initializes the MUX GPIO pins and ADC.
+Initializes the MUX GPIO pins and configures the signal pin using the shared ADC component.
 
-Call this function once before using any other MUX function.
+The ADC component must be initialized before calling this function.
 
 **Parameters**
 
 | Parameter | Description |
 |---|---|
 | `s0`–`s3` | Channel selection GPIO pins |
-| `sig` | ADC1 GPIO connected to SIG |
+| `sig` | ADC GPIO connected to SIG |
 | `en` | Enable GPIO. Pass `-1` if externally controlled |
 | `settling_us` | Settling delay in microseconds |
 
@@ -94,13 +82,13 @@ This function only selects the channel. It does not wait for the signal to settl
 uint16_t mux_read(uint8_t channel);
 ```
 
-Selects a channel, waits for the settling delay and reads the ADC.
+Selects a channel, waits for the settling delay and reads the signal using the ADC component.
 
 **Parameters**
 
 - `channel`: Channel number (0–15).
 
-**Returns:** Raw ADC value (0–4095).
+**Returns:** Raw ADC value.
 
 This function does not update the stored channel values.
 
@@ -128,15 +116,19 @@ Returns the last stored value of a channel without reading the ADC again.
 
 - `channel`: Channel number (0–15).
 
-**Returns:** Stored ADC value (0–4095).
+**Returns:** Stored ADC value.
 
 Call `mux_scan()` to refresh the stored values. All stored values are initially zero.
 
 ## Usage Examples
 
-### Initialize the MUX
+### Initialization
 
 ```c
+#include "adc.h"
+#include "mux.h"
+
+adc_init();
 mux_init(s0, s1, s2, s3, sig, en, settling_us);
 ```
 
@@ -164,10 +156,9 @@ All internal variables are private to `mux.c`.
 | Variable | Purpose |
 |---|---|
 | `select_pins[4]` | Stores selection GPIO numbers |
+| `sig_pin` | Stores the ADC signal GPIO |
 | `settling_delay` | Stores the settling delay |
-| `mux_values[16]` | Stores the last scan |
-| `adc_handle` | ADC oneshot handle |
-| `adc_channel` | ADC channel connected to SIG |
+| `mux_values[16]` | Stores the channel readings |
 
 ## Timing
 
@@ -179,18 +170,15 @@ The approximate scan time is:
 T_scan ≈ 16 × (T_select + T_settle + T_ADC + T_overhead)
 ```
 
-The actual scan time has not been measured yet.
-
 ## Error Handling
 
-The component uses `ESP_ERROR_CHECK()`.
+The component uses `ESP_ERROR_CHECK()` for GPIO operations and channel validation.
 
-Invalid channel numbers, non-ADC1 signal pins and GPIO or ADC driver errors trigger the ESP-IDF error handler rather than returning an error code.
+Invalid channel numbers and GPIO driver errors trigger the ESP-IDF error handler.
+
+ADC-related error handling is managed by the ADC component.
 
 ## Dependencies
 
-- `driver/gpio.h`
-- `esp_adc/adc_oneshot.h`
-- `esp_rom_sys.h`
-- `esp_err.h`
-
+- `adc` — Analog pin configuration and acquisition.
+- `esp_driver_gpio` — GPIO configuration and control.
